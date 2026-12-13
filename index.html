@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MiniOS Terminal</title>
+
+    <style>
+        body {
+            background-color: #1e1e1e;
+            color: #00ff00;
+            font-family: monospace;
+            font-size: 16px;
+            padding: 20px;
+        }
+
+        #output {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            margin-bottom: 10px;
+        }
+
+        #command-line {
+            display: flex;
+            align-items: baseline;
+            gap: 0.5ch;
+        }
+
+        #prompt {
+            white-space: nowrap;
+        }
+
+        #cmd {
+            flex: 1;
+            min-width: 0;
+            background: transparent;
+            color: inherit;
+            border: none;
+            outline: none;
+            font: inherit;
+            padding: 0;
+        }
+
+        .error {
+            color: #ff5555;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="output">MiniOS Web Terminal Started...
+Type 'help' to see commands.</div>
+
+    <form id="command-line">
+        <span id="prompt">user@mini-os:/$</span>
+        <input type="text" id="cmd" aria-label="Terminal command" autofocus autocomplete="off">
+    </form>
+
+    <script>
+        const commandLine = document.getElementById("command-line");
+        const inputField = document.getElementById("cmd");
+        const outputDiv = document.getElementById("output");
+        const promptSpan = document.getElementById("prompt");
+
+        function appendLine(text, isError = false) {
+            if (outputDiv.hasChildNodes()) {
+                outputDiv.append("\n");
+            }
+
+            const line = document.createElement("span");
+            line.textContent = text;
+
+            if (isError) {
+                line.classList.add("error");
+            }
+
+            outputDiv.append(line);
+        }
+
+        commandLine.addEventListener("submit", async (event) => {
+            event.preventDefault();
+
+            if (inputField.readOnly) {
+                return;
+            }
+
+            const cmdText = inputField.value;
+            appendLine(`${promptSpan.textContent} ${cmdText}`);
+            inputField.value = "";
+
+            if (cmdText.trim() === "") {
+                window.scrollTo(0, document.body.scrollHeight);
+                return;
+            }
+
+            inputField.readOnly = true;
+
+            try {
+                const response = await fetch("/api/run", {
+                    method: "POST",
+                    body: cmdText
+                });
+                const data = await response.json();
+
+                if (data.clear) {
+                    outputDiv.replaceChildren();
+                } else if (data.output) {
+                    appendLine(data.output, data.error);
+                } else if (!response.ok) {
+                    appendLine(`Server returned HTTP ${response.status}.`, true);
+                }
+
+                if (typeof data.prompt === "string") {
+                    promptSpan.textContent = data.prompt;
+                }
+            } catch (error) {
+                appendLine("Could not get a valid response from the MiniOS server.", true);
+            } finally {
+                inputField.readOnly = false;
+                inputField.focus();
+                window.scrollTo(0, document.body.scrollHeight);
+            }
+        });
+    </script>
+</body>
+</html>
